@@ -1,0 +1,64 @@
+name: Verify similar recipe filters
+on:
+  push:
+    branches: [codex/verify-zimfarm-2145]
+permissions:
+  contents: read
+jobs:
+  run-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    services:
+      postgresdb:
+        image: postgres:16.3-bookworm
+        env:
+          POSTGRES_DB: zimtest
+          POSTGRES_PASSWORD: zimpass
+          POSTGRES_PORT: 5432
+          POSTGRES_USER: zimfarm
+        ports:
+          - 5432:5432
+        # Set health checks to wait until postgresdb has started
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      POSTGRES_URI: postgresql+psycopg://zimfarm:zimpass@localhost:5432/zimtest
+
+    steps:
+      - name: Retrieve source code
+        uses: actions/checkout@v7
+        with:
+          ref: ea42307918d3439bdcdef8bdd71e16afa9bfe3bd
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: backend/pyproject.toml
+          architecture: x64
+
+      - name: Install dependencies (and project)
+        working-directory: backend
+        run: |
+          pip install -U pip
+          pip install -e .[test,scripts,api]
+
+      - name: Create extensions on the PostgreSQL database
+        run: >-
+          psql -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";'
+          "host=localhost port=5432 dbname=zimtest user=zimfarm password=zimpass"
+
+      - name: Run Alembic Migrations
+        working-directory: backend/src/zimfarm_backend
+        run: alembic upgrade head
+
+      - name: Test similar recipes
+        working-directory: backend
+        env:
+          JWT_SECRET: test-only-similar-recipes-2145-development
+        run: python -m pytest tests/routes/test_recipes.py -k test_get_similar_recipes -vv
