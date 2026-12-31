@@ -36,6 +36,9 @@ jobs:
           ref: ea42307918d3439bdcdef8bdd71e16afa9bfe3bd
           persist-credentials: false
 
+      - name: Confirm the exact fix under test
+        run: test "$(git rev-parse HEAD)" = ea42307918d3439bdcdef8bdd71e16afa9bfe3bd
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
