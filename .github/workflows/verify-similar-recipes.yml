@@ -60,8 +60,81 @@ jobs:
         working-directory: backend/src/zimfarm_backend
         run: alembic upgrade head
 
-      - name: Test similar recipes
+      - name: Build API Docker image
+        working-directory: backend
+        run: docker build -t zimfarm-backend:test -f api.Dockerfile .
+
+      - name: Build background tasks Docker image
+        working-directory: backend
+        run: docker build -t zimfarm-background-tasks:test -f background-tasks.Dockerfile .
+
+      - name: Run API container
+        run: |
+          docker run -d --name zimfarm-backend-test \
+            --network host \
+            -e POSTGRES_URI=$POSTGRES_URI \
+            -e JWT_SECRET=DH8kSxcflUVfNRdkEiJJCn2dOOKI3qfw \
+            -p 8000:80 \
+            zimfarm-backend:test
+
+          for i in {1..10}; do
+            http_code=$(curl -s -o /dev/null -w "%{http_code}" 'http://localhost:80/v2/healthcheck' || echo 0000)
+            if [ "$http_code" -ge 200 ] && [ "$http_code" -lt 300 ]; then
+              echo "Backend API is up!"
+              exit 0
+            else
+              echo "Waiting for backend API... ($i/10)"
+              sleep 3
+            fi
+          done
+
+          echo "Backend API failed to start:"
+          docker logs zimfarm-backend-test
+          exit 1
+
+      - name: Run background tasks container
+        run: |
+          docker run --rm --name zimfarm-background-tasks \
+            -e POSTGRES_URI=$POSTGRES_URI \
+            -e JWT_SECRET=DH8kSxcflUVfNRdkEiJJCn2dOOKI3qfw \
+            -p 8000:80 \
+            zimfarm-background-tasks:test background-tasks --help
+
+      - name: Run tests
         working-directory: backend
         env:
-          JWT_SECRET: test-only-similar-recipes-2145-development
-        run: python -m pytest tests/routes/test_recipes.py -k test_get_similar_recipes -vv
+          POSTGRES_URI: postgresql+psycopg://zimfarm:zimpass@localhost:5432/zimtest
+          JWT_SECRET: DH8kSxcflUVfNRdkEiJJCn2dOOKI3qfw
+        run: inv coverage --args "-vvv"
+
+  check-qa:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ea42307918d3439bdcdef8bdd71e16afa9bfe3bd
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: backend/pyproject.toml
+          architecture: x64
+
+      - name: Install dependencies (and project)
+        working-directory: backend
+        run: |
+          pip install -U pip
+          pip install -e .[qa,scripts,test,api]
+
+      - name: Check Linting
+        working-directory: backend
+        run: inv check-lint
+
+      - name: Check Formatting
+        working-directory: backend
+        run: inv check-format
+
+      - name: Check Type
+        working-directory: backend
+        run: inv check-type
