@@ -33,11 +33,11 @@ jobs:
       - name: Retrieve source code
         uses: actions/checkout@v7
         with:
-          ref: ea42307918d3439bdcdef8bdd71e16afa9bfe3bd
+          ref: 6f9d2b89abbb23cd4365f49d558e6115276eae1d
           persist-credentials: false
 
       - name: Confirm the exact fix under test
-        run: test "$(git rev-parse HEAD)" = ea42307918d3439bdcdef8bdd71e16afa9bfe3bd
+        run: test "$(git rev-parse HEAD)" = 6f9d2b89abbb23cd4365f49d558e6115276eae1d
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -112,7 +112,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ea42307918d3439bdcdef8bdd71e16afa9bfe3bd
+          ref: 6f9d2b89abbb23cd4365f49d558e6115276eae1d
           persist-credentials: false
 
       - name: Set up Python
